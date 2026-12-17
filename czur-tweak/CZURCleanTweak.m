@@ -93,7 +93,10 @@ static NSArray<NSString *> *UnwantedTextFragments(void) {
             @"offline orders",
             @"online orders",
             @"where you bought",
-            @"review",
+            @"review us",
+            @"write a review",
+            @"leave a review",
+            @"rate this app",
             @"rate us"
         ];
     });
@@ -326,21 +329,16 @@ static void InstallControllerHooks(void) {
     HookAfter(@"CZWelcomeViewController", @selector(viewDidAppear), ^(id self) {
         HideKey(self, @"videoButton");
         CleanupView([(NSViewController *)self view]);
-        NSWindow *window = [(NSViewController *)self view].window;
-        window.alphaValue = 0.0;
+        [(NSViewController *)self view].alphaValue = 0.0;
         if (objc_getAssociatedObject(self, &kAutoAdvancedKey)) return;
         objc_setAssociatedObject(self, &kAutoAdvancedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         __weak id weakSelf = self;
-        __weak NSWindow *weakWindow = window;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             id strongSelf = weakSelf;
             SEL goToScanner = NSSelectorFromString(@"goToScanner:");
             if (strongSelf && [strongSelf respondsToSelector:goToScanner]) {
                 ((void (*)(id, SEL, id))objc_msgSend)(strongSelf, goToScanner, nil);
             }
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                weakWindow.alphaValue = 1.0;
-            });
         });
     });
 
