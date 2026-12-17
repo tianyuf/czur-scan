@@ -1,4 +1,4 @@
-# CZUR Scanner Clean tweak
+# CZUR Scanner Lite tweak
 
 An optional Objective-C runtime tweak (`czur-tweak/CZURCleanTweak.m`) for a user-supplied copy of CZUR Scanner 5.5.5 for Mac. It hides and disables unwanted UI in the app:
 
