@@ -227,18 +227,6 @@ static void RunCleanup(void) {
     }
 }
 
-static void ScheduleCleanup(void) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        RunCleanup();
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            RunCleanup();
-        });
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            RunCleanup();
-        });
-    });
-}
-
 static void HookAfter(NSString *className, SEL selector, void (^hook)(id)) {
     Class cls = NSClassFromString(className);
     if (!cls) return;
@@ -286,32 +274,6 @@ static void SwizzleSelector(Class cls, SEL original, SEL replacement) {
     Method replacementMethod = class_getInstanceMethod(cls, replacement);
     if (originalMethod && replacementMethod) {
         method_exchangeImplementations(originalMethod, replacementMethod);
-    }
-}
-
-static void InstallWindowHooks(void) {
-    Class windowClass = [NSWindow class];
-
-    Method makeKeyMethod = class_getInstanceMethod(windowClass, @selector(makeKeyAndOrderFront:));
-    if (makeKeyMethod) {
-        IMP originalMakeKey = method_getImplementation(makeKeyMethod);
-        SEL swizzled = NSSelectorFromString(@"cz_clean_makeKeyAndOrderFront:");
-        class_addMethod(windowClass, swizzled, imp_implementationWithBlock(^(NSWindow *self, id sender) {
-            ((void (*)(id, SEL, id))originalMakeKey)(self, @selector(makeKeyAndOrderFront:), sender);
-            ScheduleCleanup();
-        }), method_getTypeEncoding(makeKeyMethod));
-        method_exchangeImplementations(makeKeyMethod, class_getInstanceMethod(windowClass, swizzled));
-    }
-
-    Method orderFrontMethod = class_getInstanceMethod(windowClass, @selector(orderFront:));
-    if (orderFrontMethod) {
-        IMP originalOrderFront = method_getImplementation(orderFrontMethod);
-        SEL swizzled = NSSelectorFromString(@"cz_clean_orderFront:");
-        class_addMethod(windowClass, swizzled, imp_implementationWithBlock(^(NSWindow *self, id sender) {
-            ((void (*)(id, SEL, id))originalOrderFront)(self, @selector(orderFront:), sender);
-            ScheduleCleanup();
-        }), method_getTypeEncoding(orderFrontMethod));
-        method_exchangeImplementations(orderFrontMethod, class_getInstanceMethod(windowClass, swizzled));
     }
 }
 
@@ -371,6 +333,12 @@ static void InstallControllerHooks(void) {
         CleanupView([(NSViewController *)self view]);
     });
 
+    HookAfter(@"CZScannerViewController", @selector(viewDidAppear), ^(id self) {
+        if (objc_getAssociatedObject(self, &kAutoAdvancedKey)) return;
+        objc_setAssociatedObject(self, &kAutoAdvancedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        CleanupView([(NSViewController *)self view]);
+    });
+
     HookAfter(@"CZSoftwareViewController", @selector(viewDidLoad), ^(id self) {
         HideKeys(self, @[@"partOne", @"partTwo", @"partThree", @"partFour", @"partFive", @"changeButton", @"updateButton", @"buildButton", @"license"]);
         CleanupView([(NSViewController *)self view]);
@@ -427,15 +395,13 @@ static void InstallControllerHooks(void) {
 
 __attribute__((constructor))
 static void CZURCleanTweakInit(void) {
-    InstallWindowHooks();
     InstallControllerHooks();
-    [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowDidBecomeKeyNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
-        ScheduleCleanup();
-    }];
     [[NSNotificationCenter defaultCenter] addObserverForName:NSApplicationDidFinishLaunchingNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
-        ScheduleCleanup();
+        dispatch_async(dispatch_get_main_queue(), ^{
+            RunCleanup();
+        });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            RunCleanup();
+        });
     }];
-    dispatch_async(dispatch_get_main_queue(), ^{
-        RunCleanup();
-    });
 }
