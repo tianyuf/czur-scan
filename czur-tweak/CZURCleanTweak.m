@@ -2,6 +2,8 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
+static char kAutoAdvancedKey;
+
 static NSArray<NSString *> *UnwantedSelectors(void) {
     static NSArray<NSString *> *selectors;
     static dispatch_once_t onceToken;
@@ -324,6 +326,22 @@ static void InstallControllerHooks(void) {
     HookAfter(@"CZWelcomeViewController", @selector(viewDidAppear), ^(id self) {
         HideKey(self, @"videoButton");
         CleanupView([(NSViewController *)self view]);
+        NSWindow *window = [(NSViewController *)self view].window;
+        window.alphaValue = 0.0;
+        if (objc_getAssociatedObject(self, &kAutoAdvancedKey)) return;
+        objc_setAssociatedObject(self, &kAutoAdvancedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        __weak id weakSelf = self;
+        __weak NSWindow *weakWindow = window;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            id strongSelf = weakSelf;
+            SEL goToScanner = NSSelectorFromString(@"goToScanner:");
+            if (strongSelf && [strongSelf respondsToSelector:goToScanner]) {
+                ((void (*)(id, SEL, id))objc_msgSend)(strongSelf, goToScanner, nil);
+            }
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                weakWindow.alphaValue = 1.0;
+            });
+        });
     });
 
     HookAfter(@"CZFileListViewController", @selector(viewDidLoad), ^(id self) {
@@ -406,6 +424,7 @@ static void InstallControllerHooks(void) {
 
     RedirectMethod(@"CZMainWindowController", @"showPurchaseChannelsViewController", @"showWelcomeViewController");
     RedirectMethod(@"CZMainWindowController", @"showSerialNumberViewController", @"showWelcomeViewController");
+    RedirectMethod(@"CZMainWindowController", @"showWelcomeViewController", @"showFileListViewController");
 }
 
 __attribute__((constructor))
